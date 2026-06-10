@@ -1,0 +1,249 @@
+{% extends 'base.html' %}
+{% block title %}Ventas{% endblock %}
+{% block page_title %}Registrar Venta{% endblock %}
+
+{% block content %}
+<div class="ventas-layout">
+
+  <!-- ── CAJA (POS) ─────────────────────────────────────── -->
+  <div class="pos-panel card">
+    <div class="card-header">
+      <h3>🛒 Nueva Venta</h3>
+      <button class="btn btn-sm btn-outline" onclick="limpiarCaja()">Limpiar</button>
+    </div>
+    <div class="card-body">
+
+      <!-- Buscador de productos -->
+      <div class="form-group">
+        <label>Buscar producto</label>
+        <div class="search-wrap">
+          <input type="text" id="buscarProducto" placeholder="Escribe el nombre..." autocomplete="off">
+          <div id="sugerencias" class="sugerencias-list"></div>
+        </div>
+      </div>
+
+      <!-- Carrito -->
+      <div class="carrito-header">
+        <span>Producto</span><span>Precio</span><span>Cant.</span><span>Subtotal</span><span></span>
+      </div>
+      <div id="carrito" class="carrito-items">
+        <div class="carrito-empty" id="carritoEmpty">Sin productos — busca arriba para agregar</div>
+      </div>
+
+      <!-- Total -->
+      <div class="pos-total">
+        <div class="total-label">TOTAL A COBRAR</div>
+        <div class="total-value" id="totalDisplay">S/ 0.00</div>
+      </div>
+
+      <!-- Cliente y método de pago -->
+      <div class="form-row">
+        <div class="form-group">
+          <label>Cliente</label>
+          <input type="text" id="clienteNombre" placeholder="Cliente General" value="Cliente General">
+        </div>
+        <div class="form-group">
+          <label>Método de pago</label>
+          <select id="metodoPago">
+            <option value="efectivo">💵 Efectivo</option>
+            <option value="yape">📱 Yape</option>
+            <option value="plin">📱 Plin</option>
+            <option value="transferencia">🏦 Transferencia</option>
+            <option value="fiado">📋 Fiado</option>
+          </select>
+        </div>
+      </div>
+
+      <button class="btn btn-primary btn-full btn-lg" onclick="registrarVenta()">
+        ✅ Registrar Venta
+      </button>
+    </div>
+  </div>
+
+  <!-- ── HISTORIAL ──────────────────────────────────────── -->
+  <div class="card">
+    <div class="card-header">
+      <h3>📜 Últimas ventas</h3>
+    </div>
+    <div class="card-body p0">
+      <table class="table">
+        <thead>
+          <tr><th>#</th><th>Cliente</th><th>Total</th><th>Pago</th><th>Hora</th><th>Estado</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for v in ventas %}
+          <tr class="{{ 'row-anulada' if v.estado == 'anulada' }}">
+            <td>#{{ v.id }}</td>
+            <td>{{ v.cliente_nombre }}</td>
+            <td>S/ {{ "%.2f"|format(v.total) }}</td>
+            <td><span class="badge badge-pago">{{ v.metodo_pago }}</span></td>
+            <td>{{ v.fecha.strftime('%d/%m %H:%M') }}</td>
+            <td><span class="badge badge-{{ 'verde' if v.estado=='completada' else 'rojo' }}">{{ v.estado }}</span></td>
+            <td>
+              <button class="btn btn-sm btn-outline" onclick="verDetalle({{ v.id }})">Ver</button>
+              {% if v.estado == 'completada' and session.rol == 'admin' %}
+              <form method="POST" action="{{ url_for('anular_venta', vid=v.id) }}" style="display:inline"
+                    onsubmit="return confirm('¿Anular venta #{{ v.id }}?')">
+                <button class="btn btn-sm btn-danger">Anular</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Modal detalle -->
+<div id="modalDetalle" class="modal" style="display:none">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3>Detalle de Venta</h3>
+      <button onclick="document.getElementById('modalDetalle').style.display='none'">×</button>
+    </div>
+    <div id="modalBody"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ── Carrito ──────────────────────────────────────────────
+let carrito = [];
+
+function actualizarCarrito() {
+  const cont = document.getElementById('carrito');
+  const empty = document.getElementById('carritoEmpty');
+  if (carrito.length === 0) {
+    empty.style.display = 'block';
+    cont.innerHTML = '';
+    cont.appendChild(empty);
+    document.getElementById('totalDisplay').textContent = 'S/ 0.00';
+    return;
+  }
+  empty.style.display = 'none';
+  let total = 0;
+  cont.innerHTML = '';
+  carrito.forEach((item, i) => {
+    const sub = item.cantidad * item.precio;
+    total += sub;
+    const row = document.createElement('div');
+    row.className = 'carrito-row';
+    row.innerHTML = `
+      <span class="car-nombre">${item.nombre}</span>
+      <span>S/ ${item.precio.toFixed(2)}</span>
+      <span class="car-qty">
+        <button onclick="cambiarQty(${i},-1)">−</button>
+        <input type="number" value="${item.cantidad}" min="1" max="${item.stock}"
+               onchange="setQty(${i},this.value)">
+        <button onclick="cambiarQty(${i},1)">+</button>
+      </span>
+      <span>S/ ${sub.toFixed(2)}</span>
+      <button onclick="quitarItem(${i})" class="btn-remove">×</button>
+    `;
+    cont.appendChild(row);
+  });
+  document.getElementById('totalDisplay').textContent = 'S/ ' + total.toFixed(2);
+}
+
+function cambiarQty(i, delta) {
+  carrito[i].cantidad = Math.max(1, Math.min(carrito[i].stock, carrito[i].cantidad + delta));
+  actualizarCarrito();
+}
+function setQty(i, v) {
+  carrito[i].cantidad = Math.max(1, Math.min(carrito[i].stock, parseInt(v)||1));
+  actualizarCarrito();
+}
+function quitarItem(i) { carrito.splice(i,1); actualizarCarrito(); }
+function limpiarCaja() { carrito = []; actualizarCarrito(); }
+
+// ── Búsqueda ─────────────────────────────────────────────
+const inputBuscar = document.getElementById('buscarProducto');
+const listSug     = document.getElementById('sugerencias');
+let debounce;
+
+inputBuscar.addEventListener('input', () => {
+  clearTimeout(debounce);
+  const q = inputBuscar.value.trim();
+  if (q.length < 1) { listSug.style.display='none'; return; }
+  debounce = setTimeout(() => {
+    fetch(`/api/productos?q=${encodeURIComponent(q)}`)
+      .then(r => r.json())
+      .then(data => {
+        listSug.innerHTML = '';
+        if (!data.length) { listSug.style.display='none'; return; }
+        data.forEach(p => {
+          const el = document.createElement('div');
+          el.className = 'sug-item';
+          el.innerHTML = `<strong>${p.nombre}</strong> <span>S/ ${parseFloat(p.precio_venta).toFixed(2)}</span> <small>${p.stock_actual} ${p.unidad}</small>`;
+          el.onclick = () => agregarAlCarrito(p);
+          listSug.appendChild(el);
+        });
+        listSug.style.display = 'block';
+      });
+  }, 200);
+});
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('.search-wrap')) listSug.style.display='none';
+});
+
+function agregarAlCarrito(p) {
+  listSug.style.display = 'none';
+  inputBuscar.value = '';
+  const exist = carrito.find(i => i.id === p.id);
+  if (exist) {
+    exist.cantidad = Math.min(exist.stock, exist.cantidad + 1);
+  } else {
+    carrito.push({ id: p.id, nombre: p.nombre, precio: parseFloat(p.precio_venta),
+                   cantidad: 1, stock: p.stock_actual, unidad: p.unidad });
+  }
+  actualizarCarrito();
+}
+
+// ── Registrar venta ──────────────────────────────────────
+async function registrarVenta() {
+  if (!carrito.length) { alert('Agrega productos al carrito.'); return; }
+  const btn = event.target;
+  btn.disabled = true; btn.textContent = 'Procesando...';
+
+  const res = await fetch('/ventas/registrar', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({
+      cliente: document.getElementById('clienteNombre').value || 'Cliente General',
+      metodo_pago: document.getElementById('metodoPago').value,
+      items: carrito.map(i => ({id:i.id, cantidad:i.cantidad, precio:i.precio}))
+    })
+  });
+  const data = await res.json();
+  btn.disabled = false; btn.textContent = '✅ Registrar Venta';
+
+  if (data.ok) {
+    alert(`✅ Venta #${data.venta_id} registrada\nTotal: S/ ${data.total.toFixed(2)}`);
+    limpiarCaja();
+    location.reload();
+  } else {
+    alert('❌ Error: ' + data.msg);
+  }
+}
+
+// ── Ver detalle ──────────────────────────────────────────
+async function verDetalle(vid) {
+  const res  = await fetch(`/ventas/detalle/${vid}`);
+  const data = await res.json();
+  const v    = data.venta;
+  let html = `<p><strong>Cliente:</strong> ${v.cliente_nombre} &nbsp;|&nbsp; <strong>Pago:</strong> ${v.metodo_pago}</p>
+              <p><strong>Fecha:</strong> ${v.fecha}</p>
+              <table class="table"><thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th></tr></thead><tbody>`;
+  data.detalle.forEach(d => {
+    html += `<tr><td>${d.nombre}</td><td>${d.cantidad}</td><td>S/ ${parseFloat(d.precio_unitario).toFixed(2)}</td><td>S/ ${parseFloat(d.subtotal).toFixed(2)}</td></tr>`;
+  });
+  html += `</tbody></table><div class="pos-total"><div class="total-label">TOTAL</div><div class="total-value">S/ ${parseFloat(v.total).toFixed(2)}</div></div>`;
+  document.getElementById('modalBody').innerHTML = html;
+  document.getElementById('modalDetalle').style.display = 'flex';
+}
+</script>
+{% endblock %}

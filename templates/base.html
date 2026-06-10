@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Bodega Dival{% endblock %} — Sistema de Gestión</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+{% if session.user_id %}
+<!-- ── SIDEBAR ─────────────────────────────────────────── -->
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-brand">
+    <div class="brand-icon">B</div>
+    <div>
+      <div class="brand-title">Bodega Dival</div>
+      <div class="brand-sub">Sistema de Gestión</div>
+    </div>
+  </div>
+
+  <nav class="sidebar-nav">
+    <a href="{{ url_for('dashboard') }}"  class="nav-item {% if request.endpoint=='dashboard' %}active{% endif %}">
+      <span class="nav-icon">📊</span> Dashboard
+    </a>
+    <a href="{{ url_for('ventas') }}"     class="nav-item {% if request.endpoint=='ventas' %}active{% endif %}">
+      <span class="nav-icon">🛒</span> Ventas
+    </a>
+    <a href="{{ url_for('inventario') }}" class="nav-item {% if request.endpoint=='inventario' %}active{% endif %}">
+      <span class="nav-icon">📦</span> Inventario
+    </a>
+    <a href="{{ url_for('fiados') }}"     class="nav-item {% if request.endpoint=='fiados' %}active{% endif %}">
+      <span class="nav-icon">📋</span> Fiados
+    </a>
+    <a href="{{ url_for('reportes') }}"   class="nav-item {% if request.endpoint=='reportes' %}active{% endif %}">
+      <span class="nav-icon">📈</span> Reportes
+    </a>
+    {% if session.rol == 'admin' %}
+    <a href="{{ url_for('usuarios') }}"   class="nav-item {% if request.endpoint=='usuarios' %}active{% endif %}">
+      <span class="nav-icon">👥</span> Usuarios
+    </a>
+    {% endif %}
+  </nav>
+
+  <div class="sidebar-footer">
+    <div class="user-info">
+      <div class="user-avatar">{{ session.nombre[0] }}</div>
+      <div>
+        <div class="user-name">{{ session.nombre }}</div>
+        <div class="user-role">{{ session.rol }}</div>
+      </div>
+    </div>
+    <a href="{{ url_for('logout') }}" class="logout-btn">Salir</a>
+  </div>
+</aside>
+
+<!-- ── MAIN ───────────────────────────────────────────── -->
+<main class="main-content">
+  <header class="topbar">
+    <button class="menu-toggle" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
+    <div class="topbar-title">{% block page_title %}{% endblock %}</div>
+    <div class="topbar-date">{{ now().strftime('%d/%m/%Y') if now else '' }}</div>
+  </header>
+
+  <!-- Flash messages -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="flash-container">
+        {% for cat, msg in messages %}
+          <div class="alert alert-{{ cat }}">{{ msg }} <button onclick="this.parentElement.remove()">×</button></div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <div class="page-content">
+    {% block content %}{% endblock %}
+  </div>
+</main>
+
+{% else %}
+  {% block auth_content %}{% endblock %}
+{% endif %}
+
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,197 @@
+{% extends 'base.html' %}
+{% block title %}Inventario{% endblock %}
+{% block page_title %}Inventario / Stock{% endblock %}
+
+{% block content %}
+<div class="toolbar">
+  <input type="text" id="filtroInv" placeholder="🔍 Buscar producto..." oninput="filtrarTabla()">
+  <select id="filtroEstado" onchange="filtrarTabla()">
+    <option value="">Todos</option>
+    <option value="rojo">Agotados</option>
+    <option value="amarillo">Stock bajo</option>
+    <option value="verde">Stock OK</option>
+  </select>
+  <button class="btn btn-primary" onclick="abrirModal('modalAgregar')">+ Nuevo producto</button>
+</div>
+
+<!-- Resumen semáforo -->
+<div class="semaforo-resumen">
+  <div class="sem-card sem-verde">
+    <div class="sem-dot"></div>
+    <strong>{{ productos|selectattr('semaforo','eq','verde')|list|length }}</strong> OK
+  </div>
+  <div class="sem-card sem-amarillo">
+    <div class="sem-dot"></div>
+    <strong>{{ productos|selectattr('semaforo','eq','amarillo')|list|length }}</strong> Stock bajo
+  </div>
+  <div class="sem-card sem-rojo">
+    <div class="sem-dot"></div>
+    <strong>{{ productos|selectattr('semaforo','eq','rojo')|list|length }}</strong> Agotados
+  </div>
+</div>
+
+<!-- Tabla de productos -->
+<div class="card mt-4">
+  <div class="card-body p0">
+    <table class="table" id="tablaInv">
+      <thead>
+        <tr>
+          <th>Producto</th><th>Categoría</th><th>Stock</th><th>Mín.</th>
+          <th>P. Venta</th><th>P. Costo</th><th>Estado</th><th>Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in productos %}
+        <tr data-semaforo="{{ p.semaforo }}" data-nombre="{{ p.nombre|lower }}">
+          <td><strong>{{ p.nombre }}</strong></td>
+          <td>{{ p.categoria or '—' }}</td>
+          <td><strong>{{ p.stock_actual }}</strong> {{ p.unidad }}</td>
+          <td>{{ p.stock_minimo }}</td>
+          <td>S/ {{ "%.2f"|format(p.precio_venta) }}</td>
+          <td>S/ {{ "%.2f"|format(p.precio_costo) }}</td>
+          <td>
+            <span class="badge badge-{{ p.semaforo }}">
+              {% if p.semaforo == 'rojo' %}⛔ AGOTADO
+              {% elif p.semaforo == 'amarillo' %}⚠️ BAJO
+              {% else %}✅ OK{% endif %}
+            </span>
+          </td>
+          <td class="actions">
+            <button class="btn btn-sm btn-outline" onclick='abrirAjuste({{ p|tojson }})'>Ajustar</button>
+            <button class="btn btn-sm btn-outline" onclick='abrirEditar({{ p|tojson }})'>Editar</button>
+            {% if session.rol == 'admin' %}
+            <form method="POST" action="{{ url_for('eliminar_producto', pid=p.id) }}" style="display:inline"
+                  onsubmit="return confirm('¿Eliminar {{ p.nombre }}?')">
+              <button class="btn btn-sm btn-danger">✕</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ── MODAL: Agregar producto ── -->
+<div id="modalAgregar" class="modal" style="display:none">
+  <div class="modal-box">
+    <div class="modal-header"><h3>Nuevo Producto</h3>
+      <button onclick="cerrarModal('modalAgregar')">×</button></div>
+    <form method="POST" action="{{ url_for('agregar_producto') }}" class="modal-form">
+      <div class="form-row">
+        <div class="form-group"><label>Nombre *</label>
+          <input name="nombre" required placeholder="Ej: Arroz 1kg"></div>
+        <div class="form-group"><label>Categoría</label>
+          <select name="categoria_id">
+            {% for c in categorias %}<option value="{{ c.id }}">{{ c.nombre }}</option>{% endfor %}
+          </select></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Precio Venta (S/)</label>
+          <input name="precio_venta" type="number" step="0.01" min="0" required></div>
+        <div class="form-group"><label>Precio Costo (S/)</label>
+          <input name="precio_costo" type="number" step="0.01" min="0" required></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Stock Inicial</label>
+          <input name="stock_actual" type="number" min="0" required value="0"></div>
+        <div class="form-group"><label>Stock Mínimo (alerta)</label>
+          <input name="stock_minimo" type="number" min="1" required value="5"></div>
+        <div class="form-group"><label>Unidad</label>
+          <input name="unidad" value="unid." placeholder="unid. / kg / bot."></div>
+      </div>
+      <button type="submit" class="btn btn-primary btn-full">Guardar producto</button>
+    </form>
+  </div>
+</div>
+
+<!-- ── MODAL: Ajustar stock ── -->
+<div id="modalAjuste" class="modal" style="display:none">
+  <div class="modal-box">
+    <div class="modal-header"><h3 id="ajusteTitulo">Ajustar Stock</h3>
+      <button onclick="cerrarModal('modalAjuste')">×</button></div>
+    <form id="formAjuste" method="POST" class="modal-form">
+      <div class="form-group"><label>Tipo de movimiento</label>
+        <select name="tipo" id="ajusteTipo">
+          <option value="entrada">📥 Entrada (compra/reposición)</option>
+          <option value="salida">📤 Salida (pérdida/merma)</option>
+          <option value="ajuste">⚖️ Ajuste directo (establecer cantidad)</option>
+        </select></div>
+      <div class="form-group"><label>Cantidad</label>
+        <input name="cantidad" type="number" min="1" required></div>
+      <div class="form-group"><label>Motivo (opcional)</label>
+        <input name="motivo" placeholder="Ej: Compra a proveedor Costagas"></div>
+      <button type="submit" class="btn btn-primary btn-full">Confirmar ajuste</button>
+    </form>
+  </div>
+</div>
+
+<!-- ── MODAL: Editar producto ── -->
+<div id="modalEditar" class="modal" style="display:none">
+  <div class="modal-box">
+    <div class="modal-header"><h3>Editar Producto</h3>
+      <button onclick="cerrarModal('modalEditar')">×</button></div>
+    <form id="formEditar" method="POST" class="modal-form">
+      <div class="form-row">
+        <div class="form-group"><label>Nombre</label>
+          <input name="nombre" id="editNombre" required></div>
+        <div class="form-group"><label>Categoría</label>
+          <select name="categoria_id" id="editCat">
+            {% for c in categorias %}<option value="{{ c.id }}">{{ c.nombre }}</option>{% endfor %}
+          </select></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Precio Venta</label>
+          <input name="precio_venta" id="editPV" type="number" step="0.01" min="0"></div>
+        <div class="form-group"><label>Precio Costo</label>
+          <input name="precio_costo" id="editPC" type="number" step="0.01" min="0"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Stock Mínimo</label>
+          <input name="stock_minimo" id="editMin" type="number" min="1"></div>
+        <div class="form-group"><label>Unidad</label>
+          <input name="unidad" id="editUnidad"></div>
+      </div>
+      <button type="submit" class="btn btn-primary btn-full">Guardar cambios</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function filtrarTabla() {
+  const texto  = document.getElementById('filtroInv').value.toLowerCase();
+  const estado = document.getElementById('filtroEstado').value;
+  document.querySelectorAll('#tablaInv tbody tr').forEach(tr => {
+    const nombre = tr.dataset.nombre || '';
+    const sem    = tr.dataset.semaforo || '';
+    const matchN = nombre.includes(texto);
+    const matchS = !estado || sem === estado;
+    tr.style.display = (matchN && matchS) ? '' : 'none';
+  });
+}
+
+function abrirModal(id)   { document.getElementById(id).style.display='flex'; }
+function cerrarModal(id)  { document.getElementById(id).style.display='none'; }
+document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e => { if(e.target===m) m.style.display='none'; }));
+
+function abrirAjuste(p) {
+  document.getElementById('ajusteTitulo').textContent = `Ajustar Stock — ${p.nombre} (actual: ${p.stock_actual} ${p.unidad})`;
+  document.getElementById('formAjuste').action = `/inventario/ajustar_stock/${p.id}`;
+  abrirModal('modalAjuste');
+}
+
+function abrirEditar(p) {
+  document.getElementById('formEditar').action = `/inventario/editar/${p.id}`;
+  document.getElementById('editNombre').value = p.nombre;
+  document.getElementById('editCat').value    = p.categoria_id;
+  document.getElementById('editPV').value     = p.precio_venta;
+  document.getElementById('editPC').value     = p.precio_costo;
+  document.getElementById('editMin').value    = p.stock_minimo;
+  document.getElementById('editUnidad').value = p.unidad;
+  abrirModal('modalEditar');
+}
+</script>
+{% endblock %}

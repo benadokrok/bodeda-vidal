@@ -1,0 +1,108 @@
+{% extends 'base.html' %}
+{% block title %}Reportes{% endblock %}
+{% block page_title %}Reportes y Estadísticas{% endblock %}
+
+{% block content %}
+<!-- KPIs generales -->
+<div class="kpi-grid">
+  <div class="kpi-card kpi-green">
+    <div class="kpi-icon">💰</div>
+    <div class="kpi-info">
+      <div class="kpi-value">S/ {{ "%.2f"|format(resumen.total_ingresos) }}</div>
+      <div class="kpi-label">Ingresos totales</div>
+    </div>
+  </div>
+  <div class="kpi-card kpi-blue">
+    <div class="kpi-icon">🛒</div>
+    <div class="kpi-info">
+      <div class="kpi-value">{{ resumen.total_ventas }}</div>
+      <div class="kpi-label">Total de ventas</div>
+    </div>
+  </div>
+  <div class="kpi-card kpi-gold">
+    <div class="kpi-icon">📊</div>
+    <div class="kpi-info">
+      <div class="kpi-value">S/ {{ "%.2f"|format((resumen.total_ingresos / resumen.total_ventas) if resumen.total_ventas else 0) }}</div>
+      <div class="kpi-label">Ticket promedio</div>
+    </div>
+  </div>
+</div>
+
+<!-- Gráficos -->
+<div class="dash-grid mt-4">
+  <div class="card">
+    <div class="card-header"><h3>📅 Ventas diarias — últimos 30 días</h3></div>
+    <div class="card-body"><canvas id="chartDiario" height="220"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card-header"><h3>💳 Ingresos por método de pago</h3></div>
+    <div class="card-body"><canvas id="chartMetodo" height="220"></canvas></div>
+  </div>
+</div>
+
+<div class="card mt-4">
+  <div class="card-header"><h3>🏆 Top 10 productos más vendidos</h3></div>
+  <div class="card-body"><canvas id="chartProductos" height="180"></canvas></div>
+</div>
+
+<!-- Tabla top productos -->
+<div class="card mt-4">
+  <div class="card-header"><h3>📋 Detalle — productos más vendidos</h3></div>
+  <div class="card-body p0">
+    <table class="table">
+      <thead><tr><th>#</th><th>Producto</th><th>Unidades vendidas</th><th>Ingresos generados</th></tr></thead>
+      <tbody>
+        {% for p in top_productos %}
+        <tr>
+          <td><strong>{{ loop.index }}</strong></td>
+          <td>{{ p.nombre }}</td>
+          <td>{{ p.qty }}</td>
+          <td>S/ {{ "%.2f"|format(p.ingreso) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const VERDE = '#10B981', AZUL = '#3B82F6', GOLD = '#F59E0B';
+
+new Chart(document.getElementById('chartDiario'), {
+  type: 'line',
+  data: {
+    labels: {{ labels_30|safe }},
+    datasets: [{ label: 'Ventas (S/)', data: {{ valores_30|safe }},
+      borderColor: VERDE, backgroundColor: 'rgba(16,185,129,0.15)',
+      fill: true, tension: 0.4, pointRadius: 4 }]
+  },
+  options: { responsive:true, plugins:{legend:{display:false}},
+    scales:{ y:{beginAtZero:true}, x:{ticks:{maxTicksLimit:10}} } }
+});
+
+new Chart(document.getElementById('chartMetodo'), {
+  type: 'doughnut',
+  data: {
+    labels: {{ labels_metodo|safe }},
+    datasets: [{ data: {{ valores_metodo|safe }},
+      backgroundColor: [VERDE,'#3B82F6',GOLD,'#8B5CF6','#EF4444'],
+      borderWidth: 2 }]
+  },
+  options: { responsive:true, plugins:{ legend:{ position:'right' } } }
+});
+
+new Chart(document.getElementById('chartProductos'), {
+  type: 'bar',
+  data: {
+    labels: {{ labels_prod|safe }},
+    datasets: [{ label: 'Unidades vendidas', data: {{ valores_prod|safe }},
+      backgroundColor: 'rgba(59,130,246,0.7)', borderColor: AZUL, borderWidth:2, borderRadius:5 }]
+  },
+  options: { indexAxis:'y', responsive:true,
+    plugins:{legend:{display:false}},
+    scales:{ x:{beginAtZero:true}, y:{grid:{display:false}} } }
+});
+</script>
+{% endblock %}

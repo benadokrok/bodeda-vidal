@@ -1,0 +1,98 @@
+{% extends 'base.html' %}
+{% block title %}Fiados{% endblock %}
+{% block page_title %}Fiados — Deudores{% endblock %}
+
+{% block content %}
+<div class="toolbar">
+  <div class="kpi-mini">
+    <span class="kpi-mini-label">Total pendiente</span>
+    <span class="kpi-mini-value">S/ {{ "%.2f"|format(total_pendiente) }}</span>
+  </div>
+  <button class="btn btn-primary" onclick="abrirModal('modalFiado')">+ Nuevo fiado</button>
+</div>
+
+<div class="card mt-4">
+  <div class="card-body p0">
+    <table class="table">
+      <thead>
+        <tr><th>Cliente</th><th>Teléfono</th><th>Monto</th><th>Descripción</th><th>Fecha</th><th>Estado</th><th>Acciones</th></tr>
+      </thead>
+      <tbody>
+        {% for f in fiados %}
+        <tr>
+          <td><strong>{{ f.cliente }}</strong></td>
+          <td>{{ f.telefono or '—' }}</td>
+          <td>S/ {{ "%.2f"|format(f.monto) }}</td>
+          <td>{{ f.descripcion or '—' }}</td>
+          <td>{{ f.fecha.strftime('%d/%m/%Y') }}</td>
+          <td>
+            <span class="badge badge-{{ 'verde' if f.estado=='pagado' else ('amarillo' if f.estado=='parcial' else 'rojo') }}">
+              {{ f.estado.upper() }}
+            </span>
+          </td>
+          <td>
+            {% if f.estado != 'pagado' %}
+            <button class="btn btn-sm btn-primary" onclick='abrirPago({{ f.id }}, "{{ f.cliente }}", {{ f.monto }})'>
+              Registrar pago
+            </button>
+            {% else %}
+            <span class="text-muted">✅ Pagado {{ f.fecha_pago.strftime('%d/%m') if f.fecha_pago }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Modal nuevo fiado -->
+<div id="modalFiado" class="modal" style="display:none">
+  <div class="modal-box">
+    <div class="modal-header"><h3>Registrar Fiado</h3>
+      <button onclick="cerrarModal('modalFiado')">×</button></div>
+    <form method="POST" action="{{ url_for('agregar_fiado') }}" class="modal-form">
+      <div class="form-group"><label>Nombre del cliente *</label>
+        <input name="cliente" required placeholder="Ej: María López"></div>
+      <div class="form-group"><label>Teléfono (opcional)</label>
+        <input name="telefono" placeholder="987654321"></div>
+      <div class="form-group"><label>Monto (S/) *</label>
+        <input name="monto" type="number" step="0.01" min="0.01" required></div>
+      <div class="form-group"><label>Descripción</label>
+        <input name="descripcion" placeholder="Ej: Arroz + leche del 09/06"></div>
+      <button type="submit" class="btn btn-primary btn-full">Registrar fiado</button>
+    </form>
+  </div>
+</div>
+
+<!-- Modal registrar pago -->
+<div id="modalPago" class="modal" style="display:none">
+  <div class="modal-box">
+    <div class="modal-header"><h3 id="pagoTitulo">Registrar Pago</h3>
+      <button onclick="cerrarModal('modalPago')">×</button></div>
+    <form id="formPago" method="POST" class="modal-form">
+      <div class="form-group"><label>Monto a pagar (S/)</label>
+        <input name="monto_pago" id="montoPago" type="number" step="0.01" min="0.01" required></div>
+      <div class="form-group"><label>Nota (opcional)</label>
+        <input name="nota" placeholder="Ej: Pagó en efectivo"></div>
+      <button type="submit" class="btn btn-primary btn-full">Confirmar pago</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function abrirModal(id)  { document.getElementById(id).style.display='flex'; }
+function cerrarModal(id) { document.getElementById(id).style.display='none'; }
+document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e => { if(e.target===m) m.style.display='none'; }));
+
+function abrirPago(fid, cliente, monto) {
+  document.getElementById('pagoTitulo').textContent = `Pago de ${cliente} — Deuda: S/ ${parseFloat(monto).toFixed(2)}`;
+  document.getElementById('montoPago').value = parseFloat(monto).toFixed(2);
+  document.getElementById('montoPago').max   = parseFloat(monto).toFixed(2);
+  document.getElementById('formPago').action = `/fiados/pagar/${fid}`;
+  abrirModal('modalPago');
+}
+</script>
+{% endblock %}

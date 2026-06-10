@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+{% block title %}Usuarios{% endblock %}
+{% block page_title %}Gestión de Usuarios{% endblock %}
+
+{% block content %}
+<div class="toolbar">
+  <p class="text-muted">Solo administradores pueden gestionar usuarios.</p>
+  <button class="btn btn-primary" onclick="abrirModal('modalUsuario')">+ Nuevo usuario</button>
+</div>
+
+<div class="card mt-4">
+  <div class="card-body p0">
+    <table class="table">
+      <thead><tr><th>Nombre</th><th>Email</th><th>Rol</th><th>Estado</th><th>Creado</th><th>Acciones</th></tr></thead>
+      <tbody>
+        {% for u in usuarios %}
+        <tr>
+          <td><strong>{{ u.nombre }}</strong></td>
+          <td>{{ u.email }}</td>
+          <td><span class="badge badge-{{ 'blue' if u.rol=='admin' else 'gray' }}">{{ u.rol }}</span></td>
+          <td><span class="badge badge-{{ 'verde' if u.activo else 'rojo' }}">{{ 'Activo' if u.activo else 'Inactivo' }}</span></td>
+          <td>{{ u.creado_en.strftime('%d/%m/%Y') }}</td>
+          <td>
+            {% if u.id != session.user_id %}
+            <form method="POST" action="{{ url_for('toggle_usuario', uid=u.id) }}" style="display:inline">
+              <button class="btn btn-sm btn-outline">
+                {{ 'Desactivar' if u.activo else 'Activar' }}
+              </button>
+            </form>
+            {% else %}
+            <span class="text-muted">(tú)</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Modal nuevo usuario -->
+<div id="modalUsuario" class="modal" style="display:none">
+  <div class="modal-box">
+    <div class="modal-header"><h3>Nuevo Usuario</h3>
+      <button onclick="cerrarModal('modalUsuario')">×</button></div>
+    <form method="POST" action="{{ url_for('agregar_usuario') }}" class="modal-form">
+      <div class="form-group"><label>Nombre completo *</label>
+        <input name="nombre" required placeholder="Ej: Juan Pérez"></div>
+      <div class="form-group"><label>Email *</label>
+        <input name="email" type="email" required placeholder="juan@bodegadival.com"></div>
+      <div class="form-group"><label>Contraseña *</label>
+        <input name="password" type="password" required minlength="6"></div>
+      <div class="form-group"><label>Rol</label>
+        <select name="rol">
+          <option value="vendedor">Vendedor</option>
+          <option value="admin">Administrador</option>
+        </select></div>
+      <button type="submit" class="btn btn-primary btn-full">Crear usuario</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function abrirModal(id)  { document.getElementById(id).style.display='flex'; }
+function cerrarModal(id) { document.getElementById(id).style.display='none'; }
+document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e => { if(e.target===m) m.style.display='none'; }));
+</script>
+{% endblock %}

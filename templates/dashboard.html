@@ -1,0 +1,132 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<!-- ── KPI CARDS ──────────────────────────────────────────── -->
+<div class="kpi-grid">
+  <div class="kpi-card kpi-green">
+    <div class="kpi-icon">💰</div>
+    <div class="kpi-info">
+      <div class="kpi-value">S/ {{ "%.2f"|format(ventas_hoy.ingresos) }}</div>
+      <div class="kpi-label">Ventas del día</div>
+      <div class="kpi-sub">{{ ventas_hoy.total_ventas }} transacciones</div>
+    </div>
+  </div>
+  <div class="kpi-card kpi-blue">
+    <div class="kpi-icon">📦</div>
+    <div class="kpi-info">
+      <div class="kpi-value">{{ total_productos }}</div>
+      <div class="kpi-label">Productos activos</div>
+      <div class="kpi-sub">{{ stock_bajo|length }} con stock bajo</div>
+    </div>
+  </div>
+  <div class="kpi-card kpi-gold">
+    <div class="kpi-icon">🏪</div>
+    <div class="kpi-info">
+      <div class="kpi-value">S/ {{ "%.0f"|format(valor_inventario) }}</div>
+      <div class="kpi-label">Valor del inventario</div>
+      <div class="kpi-sub">Precio de costo total</div>
+    </div>
+  </div>
+  <div class="kpi-card kpi-red">
+    <div class="kpi-icon">📋</div>
+    <div class="kpi-info">
+      <div class="kpi-value">S/ {{ "%.2f"|format(fiados_pend.total) }}</div>
+      <div class="kpi-label">Fiados pendientes</div>
+      <div class="kpi-sub">{{ fiados_pend.n }} clientes</div>
+    </div>
+  </div>
+</div>
+
+<!-- ── GRÁFICO + STOCK BAJO ─────────────────────────────── -->
+<div class="dash-grid">
+  <div class="card">
+    <div class="card-header">
+      <h3>📈 Ventas últimos 7 días</h3>
+    </div>
+    <div class="card-body">
+      <canvas id="chartVentas" height="200"></canvas>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3>🚦 Alerta de Stock</h3>
+      <a href="{{ url_for('inventario') }}" class="btn btn-sm btn-outline">Ver todos</a>
+    </div>
+    <div class="card-body p0">
+      {% if stock_bajo %}
+      <table class="table">
+        <thead><tr><th>Producto</th><th>Stock</th><th>Mín.</th><th></th></tr></thead>
+        <tbody>
+          {% for p in stock_bajo %}
+          <tr>
+            <td>{{ p.nombre }}</td>
+            <td><strong>{{ p.stock_actual }}</strong></td>
+            <td>{{ p.stock_minimo }}</td>
+            <td><span class="badge badge-{{ p.semaforo }}">
+              {% if p.semaforo == 'rojo' %}AGOTADO{% elif p.semaforo == 'amarillo' %}BAJO{% else %}OK{% endif %}
+            </span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <div class="empty-state">✅ Todos los productos tienen stock suficiente</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- ── MÁS VENDIDOS ─────────────────────────────────────── -->
+{% if mas_vendidos %}
+<div class="card mt-4">
+  <div class="card-header">
+    <h3>🏆 Productos más vendidos (últimos 30 días)</h3>
+  </div>
+  <div class="card-body">
+    <div class="top-productos">
+      {% for p in mas_vendidos %}
+      <div class="top-item">
+        <div class="top-rank">{{ loop.index }}</div>
+        <div class="top-nombre">{{ p.nombre }}</div>
+        <div class="top-bar-wrap">
+          <div class="top-bar" style="width:{{ (p.total_vendido / mas_vendidos[0].total_vendido * 100)|int }}%"></div>
+        </div>
+        <div class="top-qty">{{ p.total_vendido }} uds.</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const ctx = document.getElementById('chartVentas').getContext('2d');
+new Chart(ctx, {
+  type: 'bar',
+  data: {
+    labels: {{ labels|safe }},
+    datasets: [{
+      label: 'Ventas (S/)',
+      data: {{ valores|safe }},
+      backgroundColor: 'rgba(16,185,129,0.7)',
+      borderColor: '#10B981',
+      borderWidth: 2,
+      borderRadius: 6,
+    }]
+  },
+  options: {
+    responsive: true,
+    plugins: { legend: { display: false } },
+    scales: {
+      y: { beginAtZero: true, grid: { color: '#e2e8f0' } },
+      x: { grid: { display: false } }
+    }
+  }
+});
+</script>
+{% endblock %}
